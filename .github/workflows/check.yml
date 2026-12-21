@@ -1,0 +1,28 @@
+name: Windows checks
+
+on:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: windows-2025
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+      # Pin the compiler so new Clippy lints cannot fail unrelated pull requests.
+      - run: rustup toolchain install 1.99.1 --profile minimal -c rustfmt,clippy && rustup default 1.99.1
+      - run: cargo fmt --all -- --check
+      - run: node tests/diagnosis.mjs
+      - run: npm --prefix tests ci
+      - run: npm --prefix tests test
+      - run: cargo clippy --release --locked --all-targets -- -D warnings
+      - run: cargo test --release --locked
+      - run: cargo build --release --locked
+      - name: Build and inspect MSI without installing
+        shell: powershell
+        run: ./packaging/build-msi.ps1 -Exe target/release/workset.exe -Output target/Workset-x64.msi
