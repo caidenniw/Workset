@@ -1,0 +1,125 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Workset</title>
+  <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="profiles.css">
+  <script type="module" src="app.js"></script>
+</head>
+<body>
+  <header>
+    <div class="brand">
+      <svg width="38" height="36" viewBox="0 0 38 36" aria-hidden="true" fill="currentColor">
+        <path d="M0 5h7l5 16 4-12h6l-7 22H9z"/><path d="M17 21l3-10 5 12L31 5h7l-9 26h-7z" opacity=".75"/>
+      </svg>Workset
+    </div>
+    <div class="metric"><span>CPU</span><strong id="cpu">—</strong><meter aria-label="CPU usage" id="load" min="0" max="100" hidden></meter></div>
+    <div class="metric"><span>RAM<span class="long"> used</span></span><strong id="ram">—</strong><meter aria-label="RAM usage" id="usage" min="0" max="100" hidden></meter></div>
+    <div class="memory">Available RAM<strong id="available">—</strong></div>
+    <div class="tools">
+      <button id="pause" aria-label="Pause updates" title="Pause updates" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14M16 5v14"/></svg></button>
+      <button id="refresh" aria-label="Refresh" title="Refresh and compare RAM"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 10a8 8 0 1 0-1 7M20 4v6h-6"/></svg></button>
+      <button id="theme" aria-label="Dark mode" title="Dark mode" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 13A9 9 0 0 1 11 3a9 9 0 1 0 10 10Z"/></svg></button>
+    </div>
+  </header>
+  <main>
+    <nav aria-label="Workspace">
+      <button data-view="workloads" aria-current="page">Workloads</button>
+      <button data-view="performance">Performance</button>
+      <button data-view="optimize">Optimize</button>
+      <button data-view="profiles">Profiles</button>
+      <button id="commands" aria-keyshortcuts="Control+k">Commands <kbd>Ctrl K</kbd></button>
+    </nav>
+    <div id="error" role="alert"></div>
+    <section id="performance" class="workspace" hidden>
+      <div class="line"><h1>Performance</h1><button id="clearHistory">Clear history</button></div>
+      <p class="explain">Last 120 readings in memory. A dash means the sensor is unavailable or warming up.</p>
+      <div class="monitor">
+        <section class="trend" aria-label="Performance timeline">
+          <div class="line"><select id="metric" aria-label="Timeline metric"></select><button id="showTable" aria-pressed="false">Table</button></div>
+          <div id="plot" tabindex="0" role="group" aria-label="Timeline. Use left and right arrows to inspect samples.">
+            <svg id="chart" aria-hidden="true"><path id="trace"/><line id="cursor"/><circle id="point" r="4"/></svg>
+            <span id="maxLabel"></span><span id="zero">0</span>
+          </div>
+          <div id="historyTable" tabindex="0" role="region" aria-label="Recorded samples" hidden><table><thead><tr><th scope="col">Sample time</th><th scope="col" id="quantity">Value</th></tr></thead><tbody id="historyRows"></tbody></table></div>
+          <div class="legend"><small id="since"></small><output id="reading"></output></div>
+        </section>
+        <dl id="measurements"></dl>
+      </div>
+      <section class="obsPanel"><div class="line"><h2>OBS Studio</h2><button id="readObs">Read latest log</button></div>
+      <p class="explain">On request only. Reads a recent local log summary, not live stream status. No keys or raw lines are displayed.</p>
+      <p id="obsResult" role="status"></p></section>
+    </section>
+    <section id="optimize" class="workspace" hidden>
+      <div class="line"><h1>Optimization review</h1><button id="runScan">Diagnose · 60s</button></div>
+      <p class="explain">Inspect the evidence, then decide what stays. Suggestions never stop processes or change power settings.</p>
+      <div id="suggestions"></div>
+    </section>
+    <section id="profiles" hidden></section>
+    <div id="workloads">
+    <section aria-label="Session preparation">
+      <div class="line"><h1>Workloads <span id="total"></span></h1>
+        <button id="diagnose" disabled>Diagnose · 60s</button>
+        <span>Prepare for</span>
+        <div class="modes" role="group" aria-label="Preparation mode">
+          <button aria-pressed="true">Manual</button>
+          <button aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 6h10q3 0 4 6l1 6q-1 4-6-2H8q-5 6-6 2l1-6q1-6 4-6ZM6 11h4m-2-2v4m7-1h.1m2-2h.1"/></svg>Gaming</button>
+          <button aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="2"/><path d="M8 8q-4 4 0 8m8-8q4 4 0 8M5 5q-7 7 0 14M19 5q7 7 0 14"/></svg>Streaming</button>
+        </div>
+      </div>
+      <p id="hint">Mark sessions for review. Nothing closes automatically.</p>
+    </section>
+    <div id="report" hidden><div><strong id="verdict"></strong><div id="evidence"></div></div><button id="dismiss" aria-label="Dismiss diagnosis">Dismiss</button></div>
+    <div class="line filters">
+      <label class="search"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg><input type="search" id="search" aria-label="Search project, process, MCP, PID or TCP port" placeholder="Project, PID or :port" aria-keyshortcuts="Control+f"><kbd>Ctrl F</kbd></label>
+      <select id="kind" aria-label="Session type"><option value="">All workloads</option><option value="ports">TCP listeners</option><option value="mcp">MCP helpers</option><option value="repeated">Repeated MCP</option><option value="projects">Project hints</option><option value="detached">Parent missing</option><option value="protected">Protected</option><option>Development</option><option>Agent</option><option>Browser</option><option>Streaming</option><option>Other</option><optgroup label="Project hints" id="projects"></optgroup></select>
+      <button id="only" aria-pressed="false">Review only</button>
+      <button id="reset">Reset choices</button>
+    </div>
+    <div class="grid" tabindex="0" role="region" aria-label="Running sessions">
+      <table>
+        <caption>Running sessions by process group</caption>
+        <thead><tr>
+          <th scope="col"><button type="button" aria-description="Sortable" data-sort="name">Session</button></th>
+          <th scope="col">Type</th>
+          <th scope="col"><button type="button" aria-description="Sortable" data-sort="age">Runtime</button></th>
+          <th scope="col"><button type="button" aria-description="Sortable" data-sort="cpu">CPU</button></th>
+          <th scope="col" aria-sort="descending"><button type="button" aria-description="Sortable" data-sort="memory">RAM</button></th>
+          <th scope="col">Plan</th></tr></thead>
+        <tbody id="rows"></tbody>
+      </table>
+      <p id="empty">Reading sessions…</p>
+    </div>
+    </div>
+    <div class="legend"><small id="stamp">Sampling…</small><small id="commit"></small><small class="long">Working sets can include shared memory.</small></div>
+  </main>
+  <footer>
+    <div><strong id="summary" role="status">No sessions marked</strong><small id="delta">Refresh to compare available RAM.</small></div>
+    <button id="review" class="primary" disabled>Review plan</button>
+  </footer>
+  <template id="session">
+    <tr>
+      <td><button class="expand" aria-expanded="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg><span><bdi></bdi><small></small></span></button></td>
+      <td></td><td></td><td></td><td></td>
+      <td><div class="choice"><button>Keep</button><button>Review</button></div><span class="lock">Protected</span></td>
+    </tr>
+    <tr hidden class="details"><td colspan="6"></td></tr>
+  </template>
+  <dialog id="palette" aria-labelledby="commandTitle">
+    <h1 id="commandTitle">Commands</h1>
+    <input type="search" id="commandQuery" autofocus aria-label="Find a command" placeholder="Find a view or action">
+    <div id="commandList"></div>
+    <form method="dialog"><button>Cancel</button></form>
+  </dialog>
+  <dialog aria-labelledby="title" id="plan">
+    <h1 id="title">Review plan</h1>
+    <p id="risk"></p>
+    <p id="browser">Closing a browser can close all its windows, including private tabs and active downloads.</p>
+    <ul id="targets"></ul>
+    <p id="manual">Manual: verify the PID in the original terminal or app. Save your work and stop it there, then refresh Workset.</p>
+    <form method="dialog"><button value="cancel" autofocus>Back</button><button value="request" id="request">Request close</button></form>
+  </dialog>
+</body>
+</html>

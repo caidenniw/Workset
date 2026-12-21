@@ -1,0 +1,16 @@
+import assert from 'node:assert/strict';
+import { assess } from '../ui/diagnosis.mjs';
+const run = Array.from({length:61}, (_,i) => ({t:i*1000,cpu:12,free:25,commit:null}));
+assert.equal(assess(run.slice(0,10)).complete,false);
+assert.equal(assess([run[0],run.at(-1)]).complete,false);
+assert.equal(assess(run.filter((_,i)=> i<15 || i>20)).complete,false);
+assert.deepEqual(assess(run).findings,[]);
+assert.equal(assess(run).commit,null);
+const low = run.map((r,i)=>({...r,free:i<48?5:20,commit:95,cpu:i===8?99:20}));
+assert.deepEqual(assess(low).findings.map(x=>x.key),['free','commit']);
+assert.deepEqual(assess(run.map(r=>({...r,cpu:91}))).findings.map(x=>x.key),['cpu']);
+assert.equal(assess(run.map(r=>({...r,cpu:null}))).complete,false);
+const stress = run.map(s=>({...s,gpu:98,vram:97,latency:42,pages:300,throughput:1e6}));
+assert.deepEqual(assess(stress).findings.map(f=>f.key),['gpu','vram','latency','pages']);
+assert.deepEqual(assess(stress.map(s=>({...s,latency:null,pages:0,gpu:null,vram:null}))).findings,[]);
+console.log('PASS: sparse, interrupted, partial and sustained CPU, GPU, memory and storage samples');

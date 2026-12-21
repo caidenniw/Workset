@@ -1,0 +1,96 @@
+#![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+
+mod counters;
+mod engine;
+mod gpu;
+mod obs;
+mod ports;
+mod thermal;
+mod window;
+
+use engine::{Engine, Snapshot};
+use std::sync::Mutex;
+use tauri::State;
+
+#[derive(serde::Serialize)]
+struct Reading {
+    #[serde(flatten)]
+    snapshot: Snapshot,
+    commit: Option<f64>,
+    gpu: gpu::Gpu,
+    disk: counters::CountersReading,
+}
+
+fn commit_percent() -> Option<f64> {
+    use windows_sys::Win32::System::ProcessStatus::{GetPerformanceInfo, PERFORMANCE_INFORMATION};
+    let mut info = PERFORMANCE_INFORMATION::default();
+    let bytes = std::mem::size_of_val(&info) as u32;
+    // SAFETY: the writable stack value has the exact requested size and lives through the call.
+    let ok = unsafe { GetPerformanceInfo(&mut info, bytes) };
+    (ok != 0 && info.CommitLimit > 0)
+        .then(|| 100.0 * info.CommitTotal as f64 / info.CommitLimit as f64)
+}
+
+#[test]
+fn reads_commit_from_windows() {
+    assert!(commit_percent().is_some_and(|v| v.is_finite() && v > 0.0));
+}
+
+#[tauri::command]
+async fn inspect_obs() -> obs::Obs {
+    tauri::async_runtime::spawn_blocking(obs::sample)
+        .await
+        .unwrap_or_default()
+}
+
+#[tauri::command]
+async fn snapshot(
+    engine: State<'_, Mutex<Engine>>,
+    counters: State<'_, Mutex<counters::Counters>>,
+) -> Result<Reading, String> {
+    let (snapshot, monitor) = {
+        let mut engine = engine
+            .lock()
+            .map_err(|_| "Restart Workset to resume sampling.")?;
+        (engine.snapshot()?, engine.has_monitor())
+    };
+    let mut disk = counters
+        .lock()
+        .map_err(|_| "Restart Workset to resume counters.")?
+        .sample();
+    // Driver and WMI calls wait on bounded worker replies; keep them off async workers.
+    let (gpu, cpu_temp) = tauri::async_runtime::spawn_blocking(move || {
+        (gpu::sample(), monitor.then(thermal::sample).flatten())
+    })
+    .await
+    .unwrap_or_default();
+    disk.cpu_temp = cpu_temp;
+    Ok(Reading {
+        snapshot,
+        commit: commit_percent(),
+        gpu,
+        disk,
+    })
+}
+
+#[tauri::command]
+async fn request_close(id: String, engine: State<'_, Mutex<Engine>>) -> Result<String, String> {
+    let (pid, name, started) = engine
+        .lock()
+        .map_err(|_| "Restart Workset to review sessions.")?
+        .candidate(&id)?;
+    window::request(pid, &name, started)
+}
+
+fn main() {
+    tauri::Builder::default()
+        .manage(Mutex::new(Engine::default()))
+        .manage(Mutex::new(counters::Counters::default()))
+        .invoke_handler(tauri::generate_handler![
+            snapshot,
+            request_close,
+            inspect_obs
+        ])
+        .run(tauri::generate_context!())
+        .expect("Workset could not start. Check WebView2 installation.");
+}

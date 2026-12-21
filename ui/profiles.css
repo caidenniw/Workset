@@ -1,0 +1,33 @@
+#profiles {
+  flex:1;min-height:0;overflow:auto;scrollbar-color:var(--line) transparent;
+  display:grid;grid-template-columns:repeat(2,minmax(0,1fr));align-items:start;
+  gap:var(--gutter);padding:4px 6px 16px 4px;font-size:13px;
+}
+#profiles form {display:block;min-width:0;margin:0}
+#profiles>div {border-inline-start:1px solid var(--rule);padding-inline-start:var(--gutter)}
+#profiles h2 {margin:0;font-size:20px;font-weight:650;letter-spacing:-.4px}
+#profiles h3 {font-size:15px;margin:18px 0 0}
+#profiles p {margin-top:5px;color:var(--muted);line-height:1.5;max-width:64ch}
+#profiles .profile-fields {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin:16px 0 6px}
+#profiles :is(.profile-fields label,legend) {font-weight:600;padding:0}
+#profiles :is(select,input[type=text]) {display:block;margin-top:5px;width:100%;height:37px;font-weight:400}
+#profiles input[type=text] {padding:8px 12px;border:1px solid var(--line);border-radius:6px}
+#profiles fieldset {border:0;padding:0;margin:16px 0 0;min-width:0}
+#profiles .profile-options {display:flex;gap:0 16px;flex-wrap:wrap;overflow-wrap:anywhere}
+#profiles fieldset label,#profiles #parking-steps label {
+  display:flex;align-items:center;gap:8px;min-height:36px;cursor:pointer;overflow-wrap:anywhere;
+}
+#profiles input[type=checkbox] {flex:none;accent-color:var(--accent);width:1.15em;height:1.15em;margin:0;cursor:pointer}
+#profiles label:has(:checked) {color:var(--accent)}
+#profiles .profile-actions {display:flex;flex-wrap:wrap;gap:8px;margin-top:16px}
+#profiles #profile-apply {padding:8px 14px;font-size:13px}
+#profiles :is(#parking-steps,#parking-sessions) {margin:6px 0 10px}
+#profiles :is(#parking-steps,#parking-sessions) label {padding:7px 5px;border-bottom:1px solid var(--rule)}
+#profiles :is(#parking-steps,#parking-sessions) label:hover {background:var(--soft)}
+#profiles #parking-steps label {align-items:baseline;line-height:1.5}
+#profiles #parking-save {margin-top:12px}
+@media(max-width:720px){
+  #profiles {grid-template-columns:minmax(0,1fr)}
+  #profiles>div {padding:16px 0 0;border:0;border-top:1px solid var(--rule)}
+}
+@media(pointer:coarse){#profiles :is(label,button) {min-height:48px}}

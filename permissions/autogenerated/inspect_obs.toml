@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-inspect-obs"
+description = "Enables the inspect_obs command without any pre-configured scope."
+commands.allow = ["inspect_obs"]
+
+[[permission]]
+identifier = "deny-inspect-obs"
+description = "Denies the inspect_obs command without any pre-configured scope."
+commands.deny = ["inspect_obs"]

@@ -1,0 +1,8 @@
+/target/
+/gen/
+/.impeccable/
+node_modules/
+*.log
+/tests/screenshots/
+/docs/superpowers/
+*.msi
