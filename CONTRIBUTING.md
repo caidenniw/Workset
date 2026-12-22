@@ -2,7 +2,7 @@
 
 For a bug, include Windows and Workset versions, steps to reproduce, expected behavior and what happened instead. Use synthetic names and fixtures. Do not attach process dumps, command lines, window titles, profile paths, logs containing secrets or screenshots of private sessions.
 
-Keep changes focused. Workset must work locally as a standard user. System actions require explicit review and consent. A stale identity, missing permission or uncertain match must not trigger an action. Include a regression test for the changed behavior, including refusal paths. Use simulated IPC in UI tests, not real applications or listeners.
+Keep changes focused. Workset must work locally as a standard user. System actions require explicit review and consent. A stale identity, missing permission or uncertain match must not trigger an action. Include a regression test for the changed behavior, including refusal paths. Use simulated IPC in UI tests, not real applications or listeners. A test that closes something may target only a process that the same test started.
 
 ## Check a change
 
@@ -18,9 +18,11 @@ cargo test --release --locked
 cargo build --release --locked
 ```
 
+`cargo test` includes live tests on your desktop. They scan processes read-only, and build small helper programs with Windows PowerShell in your temporary folder, then ask only those helpers to close. Each helper exits by itself after 30 seconds.
+
 The UI tests use an isolated browser with simulated IPC. Set `$env:BROWSER_CHANNEL = 'chrome'` to use installed Chrome instead. For UI changes also describe keyboard, focus and scaling checks. In the pull request, explain the user-visible change, list checks run and flag what remains unverified. Do not commit binaries, `target/`, `node_modules/` or local captures. Windows checks stage build artifacts after the disposable runner passes installer checks. Only a matching version tag can create a draft prerelease.
 
-For a read-only live inventory check use `./smoke.ps1 -Inventory`. Add `-Diagnose` for a minimized recording. `./benchmark.ps1 -Minimized -Duration 7200` measures a dedicated minimized instance for two hours; keep the window minimized throughout. Compare repeated runs before interpreting the change in private bytes.
+For a read-only live inventory check use `./smoke.ps1 -Inventory`; it scans and never presses a close button. Do not confirm a close plan in a real window to test a change unless every selected app is one you can afford to lose. Add `-Diagnose` for a minimized recording. `./benchmark.ps1 -Minimized -Duration 7200` measures a dedicated minimized instance for two hours; keep the window minimized throughout. Compare repeated runs before interpreting the change in private bytes.
 
 ## Check packaging
 

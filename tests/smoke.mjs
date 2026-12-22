@@ -23,8 +23,8 @@ const groups = [
     count: 1, members: [{ pid, name, memory }] };
 });
 const snapshot = { groups, total: 16 * GiB, available: 4 * GiB, cpu: 30.5 };
-const calls = [], errors = [];
-let failed = false, hold;
+const calls = [], errors = [], closed = new Set();
+let failed = false, hold, slow, finish;
 const browser = await chromium.launch({ channel: process.env.BROWSER_CHANNEL || 'msedge' });
 try {
   const page = await browser.newPage({ viewport: { width, height } });
@@ -45,10 +45,13 @@ try {
         samples:Array.from({length:elapsed+1},(_,i)=>({t:i*1000,cpu:30,free:35,commit:94,gpu:i<40?100:null}))};
     }
     if (command === 'inspect_background') return {services_available:true, items:[
-      {pid:4000,name:'brave.exe',own:true,visible:true,memory:GiB,services:[]},
-      {pid:8001,name:'example.exe',own:false,visible:false,memory:1024,services:['Example service']}
-    ]};
+      {id:'4000:134000000000000001',pid:4000,name:'brave.exe',own:true,root:true,visible:true,memory:2*GiB,services:[],close:'window',reason:''},
+      {id:'4100:134000000000000002',pid:4100,name:'Steam.exe',own:true,root:true,visible:false,memory:GiB/2,services:[],close:'tray',reason:''},
+      {id:'8001:0',pid:8001,name:'example.exe',own:false,root:true,visible:false,memory:3*1024**2,services:['Example service'],close:null,reason:'Hosts a service'}
+    ].filter(item => !closed.has(item.id))};
+    if (command === 'close_app') { calls.push([command, args]); closed.add(args.id); snapshot.available += GiB; return 'closed'; }
     if (command === 'snapshot') {
+      if (slow) { const old = { ...snapshot }; slow(); return new Promise(resolve => { finish = () => resolve(old); }); }
       if (failed) throw Error('Snapshot unavailable');
       return snapshot;
     }
@@ -332,13 +335,35 @@ try {
   await $('#deep-scan').click();
   await $('#deep').filter({hasText:'Example service'}).waitFor();
   await page.getByLabel('Select brave.exe').check();
+  await page.getByLabel('Select steam.exe').check();
   await page.screenshot({path:path('screenshots/deep-review.png')});
   assert.ok(await $('#deep').evaluate(el=>el.scrollWidth<=el.clientWidth+1));
-  await $('#deep-review').click();
-  await $('#plan[open]').waitFor();
-  assert.match(await $('#targets').innerText(), /PID 4000/);
+  await button('Review and close').click();
+  await $('#deep-plan[open]').waitFor();
+  await page.screenshot({path:path('screenshots/deep-plan.png')});
   await page.keyboard.press('Escape');
   assert.equal(calls.length,sent,'staging and cancelling never submit requests');
+  await button('Review and close').click();
+  await button('Ask 2 apps to close').click();
+  await $('#deep-progress').filter({hasText:'Done: 2 closed.'}).waitFor({timeout:9000});
+  assert.deepEqual(calls.slice(sent),[['close_app',{id:'4000:134000000000000001'}],['close_app',{id:'4100:134000000000000002'}]]);
+  assert.match(await $('#deep-memory').innerText(),/6\.00 GiB before, 8\.00 GiB after/);
+  await page.screenshot({path:path('screenshots/deep-results.png')});
+
+  // A reading that started before the run is never used as the current one.
+  closed.clear();
+  await button('Rescan').click();
+  await page.getByLabel('Select brave.exe').check();
+  const started = new Promise(resolve => { slow = resolve; });
+  await started;
+  slow = null;
+  snapshot.available += GiB;
+  await button('Review and close').click();
+  await button('Ask 1 app to close').click();
+  await $('#deep-progress').filter({hasText:'Reading available memory'}).waitFor();
+  finish();
+  await $('#deep-progress').filter({hasText:'Done: 1 closed.'}).waitFor({timeout:9000});
+  assert.match(await $('#deep-memory').innerText(),/9\.00 GiB before, 10\.00 GiB after/);
   assert.deepEqual(errors, []);
   console.log('PASS: deep review, hybrid review, stale PID, search, sorting, themes, pause, viewport sizes, project, MCP, TCP copy, protection, stable rows, diagnosis, comparison, performance timeline, OBS summary, optimize, profiles and command palette');
 } finally {

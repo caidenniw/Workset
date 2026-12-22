@@ -11,7 +11,7 @@ mod thermal;
 mod window;
 
 use engine::{Engine, Snapshot};
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex};
 use tauri::State;
 
 #[derive(serde::Serialize)]
@@ -39,10 +39,26 @@ fn reads_commit_from_windows() {
 }
 
 #[tauri::command]
-async fn inspect_background() -> Result<inventory::Inventory, &'static str> {
-    tauri::async_runtime::spawn_blocking(inventory::sample)
+async fn inspect_background(
+    closer: State<'_, Arc<inventory::Closer>>,
+) -> Result<inventory::Inventory, &'static str> {
+    let closer = Arc::clone(&closer);
+    tauri::async_runtime::spawn_blocking(move || closer.inspect())
         .await
         .map_err(|_| "Cannot inspect background processes.")?
+}
+
+#[tauri::command]
+async fn close_app(
+    id: String,
+    closer: State<'_, Arc<inventory::Closer>>,
+) -> Result<String, String> {
+    let closer = Arc::clone(&closer);
+    tauri::async_runtime::spawn_blocking(move || closer.close(&id))
+        .await
+        .map_err(|_| "Cannot check whether the app closed. Scan again.")?
+        .map(Into::into)
+        .map_err(Into::into)
 }
 
 #[tauri::command]
@@ -109,6 +125,7 @@ fn stop_recording(recorder: State<'_, recorder::Recorder>) {
 fn main() {
     tauri::Builder::default()
         .manage(recorder::Recorder::default())
+        .manage(Arc::new(inventory::Closer::default()))
         .manage(Mutex::new(Engine::default()))
         .manage(Mutex::new(counters::Counters::default()))
         .invoke_handler(tauri::generate_handler![
@@ -116,6 +133,7 @@ fn main() {
             request_close,
             inspect_obs,
             inspect_background,
+            close_app,
             start_recording,
             recording_status,
             stop_recording

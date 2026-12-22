@@ -23,7 +23,7 @@ header,footer {padding:16px var(--gutter);justify-content:space-between}
 header {background:#11282b;color:#c8dcd8;gap:3vw;font-size:13px;border-bottom:1px solid var(--rule)}
 [data-theme=dark] header {background:#0b1012}
 .brand {font-size:22px;font-weight:650;letter-spacing:-.7px;color:white;margin-right:auto}
-.brand svg {width:32px;color:#92ebcb}
+.brand svg {width:32px;color:#83e4c5}
 .metric {display:grid;grid-template-columns:auto auto;gap:6px;width:clamp(105px,14vw,240px)}
 .metric:nth-child(3) {width:clamp(180px,21vw,340px)}
 .metric strong {text-align:right;color:white;white-space:nowrap}

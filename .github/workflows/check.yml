@@ -89,6 +89,8 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
+          # The commits API peels annotated tags. Refuse a tag moved since these files were built.
+          test "$(gh api "repos/$GITHUB_REPOSITORY/commits/tags/$GITHUB_REF_NAME" --jq .sha)" = "$GITHUB_SHA"
           gh release create "$GITHUB_REF_NAME" workset.exe Workset-x64.msi SHA256SUMS.txt \
             --repo "$GITHUB_REPOSITORY" --verify-tag --draft --prerelease \
             --title "Workset $GITHUB_REF_NAME" --generate-notes

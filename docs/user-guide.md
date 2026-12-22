@@ -10,9 +10,9 @@ On Windows x64 with WebView2, [build from source](../README.md#run-from-source) 
 
 1. Open **Workloads**. Wait for two readings before comparing CPU use. Sort by RAM or CPU. A large working set is not necessarily reclaimable memory.
 2. Search by project, executable, PID, MCP label or `:5173`. Expand the row to check parents, members and ports. Copying a port does not connect to it. Two folders can have the same name.
-3. Choose **Protect session** for a running build or agent you must keep. Protection applies to this session identity in the current window, not to future launches.
+3. Choose **Protect session** for a running build or agent you must keep. Protection applies to this session identity in the Workloads plan of the current window, not to future launches or to Deep review.
 4. **Manual** leaves choices to you. **Streaming** suggests reviewing agents and development tools. **Gaming** also suggests browsers. Override suggestions with **Keep** or **Review**. Filters hide rows without removing them from the plan.
-5. Open **Review plan**. Save work first. Stop manual jobs in their own terminals. Confirmation can request a normal close only for eligible Chrome or Brave windows. This can affect tabs, private windows and downloads. There is no forced shutdown.
+5. Open **Review plan**. Save work first. Stop manual jobs in their own terminals. From this plan, confirmation can request a normal close only for eligible Chrome or Brave windows. To ask other apps, use [Deep review](#deep-review). This can affect tabs, private windows and downloads. There is no forced shutdown.
 6. Refresh and compare available RAM. Other programs may have changed too. A request is not proof that a browser exited.
 
 ![Workload review in dark mode with simulated sessions](images/workloads-dark.png)
@@ -21,7 +21,7 @@ On Windows x64 with WebView2, [build from source](../README.md#run-from-source) 
 
 ## Diagnose a slowdown
 
-Use **Diagnose · 60s** for a quick check or choose 1, 5 or 15 minutes in **Optimize** and select **Record**. Minimize Workset and reproduce the slowdown. Keep the app open; Pause cancels recording. Restore the window to review results. The live Performance chart is separate and does not backfill hidden time.
+Use **Diagnose · 60s** for a quick check or choose 1, 5 or 15 minutes in **Optimize** and select **Record**. Minimize Workset and reproduce the slowdown. Keep the app open; Pause cancels recording. Restore the window to review results. The live Performance chart is separate and can have gaps for hidden time.
 
 A run needs 45 samples per minute spanning the selected interval, increasing timestamps, no gap over three seconds and at least 75% valid CPU and available RAM readings. A metric below 75% coverage is marked insufficient. Missing data never counts as a hit. Threshold crossings below 75% of all samples are reported as intermittent; at least 75% indicates sustained pressure.
 
@@ -47,7 +47,7 @@ A dash means unavailable, not zero. GPU readings require supported NVIDIA teleme
 
 Choose **Read latest log** to check the newest timestamped OBS Studio log. Rendering lag, encoding lag and network drops describe different problems. Try again after stopping the stream if counters are missing. Logs older than 24 hours, nonstandard folders and conflicting values can leave fields blank. This is not live stream monitoring.
 
-![OBS summary at narrow window width with simulated readings](images/performance.png)
+![Performance timeline and OBS summary with simulated readings](images/performance.png)
 
 *Simulated data, not a hardware measurement.*
 
@@ -59,11 +59,60 @@ In **Profiles**, select workload types or application labels, name the profile a
 
 ## Deep review
 
-1. Choose **Gaming**, **Streaming** or **Development**. The keep list applies to browser choices in this view only; it does not change the regular Workloads plan. Protect a specific session in Workloads to exclude it across views.
-2. Select **Standard** for visible apps in your user session, **Deep Clean** to add background processes, or **Extreme Review** to include service hosts and unknown owners. Click **Scan apps**. No window does not imply a tray icon. Services and background-only entries are read-only. If service lookup fails, every entry is read-only.
-3. Search by executable or service. The total covers all scanned working sets, not just matches. Shared memory can appear more than once. Grouping by name does not establish that all processes are related.
-4. Selecting a browser selects its eligible groups. Save a checkpoint for a manual reminder if needed. **Review plan** replaces current workload choices with that selection. Check the exact PIDs before confirming. Cancel to send nothing. No automatic restarts, tab recovery or service changes occur.
-5. **Rescan** compares the first scan with the latest. Changes include unrelated processes. A workspace, filter or scope change clears the selection. Checkpoint reminders store browser labels only.
+Deep review finds running apps and asks the ones you choose to close. Scanning closes nothing.
+
+![Deep review in the Deep Clean scope with simulated apps](images/deep-review.png)
+
+*Simulated data. `sample-editor.exe` is kept, two apps are read only and four are selected.*
+
+### Scan and select
+
+1. Choose a scope, then **Scan apps**.
+
+   | Scope | Shows |
+   | --- | --- |
+   | Standard | Apps with a visible window in your account |
+   | Deep Clean | Apps in your account, including background and tray apps |
+   | Extreme Review | Everything running. Services and other accounts are read only |
+
+2. Choose the **Workspace** you are preparing for: Gaming, Streaming or Development. Each has its own list of kept apps. **Keep** leaves an app out of every selection for that workspace until you remove it. **Protect session** in Workloads does not apply here.
+3. Tick apps, or use **Select all eligible** for the rows shown. Nothing is preselected. Rows group processes by executable name; the size is the sum of their working sets, which can count shared memory twice. A background app may still be uploading, syncing or recording.
+
+A row marked **Read only** cannot be selected and shows why. The reasons are explained in [Troubleshooting](troubleshooting.md#deep-review-shows-an-app-as-read-only).
+
+### What is protected
+
+Workset does not offer to close itself, anything in the Windows folder, processes that host a service, other accounts, processes it cannot identify, or console programs it has no safe way to ask. It also protects known tools by name: security, graphics, audio, network and device drivers, power and cooling, anti-cheat, VPN, remote access, the shared WebView2 host and streaming apps such as OBS Studio.
+
+**The list of known tools is not exhaustive.** An unlisted cooling, audio, backup or accessibility tool can appear as a normal app. If you are not sure what an app does, keep it.
+
+### Confirm and check results
+
+![Confirmation listing window apps and background apps separately](images/deep-review-plan.png)
+
+1. Save your work. Choose **Review and close** and read both lists. Cancel has the focus, and closing the dialog sends nothing. The plan warns when a known browser, terminal or editor would close all its windows, tabs and running sessions, and when your search hides selected apps.
+2. Confirm with **Ask … to close**. Workset asks one app at a time. An app with a window gets the same request as its close button and can show its own save prompt. A background app is asked through Windows Restart Manager. **It may close without offering to save.**
+3. **Stop after this one** leaves the remaining apps alone. It cannot take back a request already sent.
+4. Workset waits 3 seconds, scans again and shows one result per app.
+
+![Results per app and the reopen checklist, simulated](images/deep-review-results.png)
+
+| Result | Meaning |
+| --- | --- |
+| Closed | The process is gone |
+| Still running | It may be waiting at a save prompt, or it moved to the tray |
+| Restarted | A new process with the same name appeared |
+| Not closed | The request was refused or could not be made. The reason follows |
+| Not asked | You stopped first |
+| The result could not be checked | The second scan failed. Scan again |
+
+Available memory before and after includes everything else that changed on the PC. It is not a guaranteed gain.
+
+A scan can be used for 2 minutes. After that, scan again before closing apps. Workset never forces an app to close and never retries by itself.
+
+### Reopen checklist
+
+Names of selected apps are saved before the first request, so the list survives if Workset itself closes. Afterwards it keeps apps that closed, may still be closing or could not be checked. Reopen them yourself. The checklist holds app names only, not tabs, files or sessions, and its tick marks are not saved. **Clear checklist** removes it.
 
 ## Shortcuts and common issues
 

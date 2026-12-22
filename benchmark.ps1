@@ -92,6 +92,8 @@ try {
     }
 } finally {
     if ($app -and !$app.HasExited) {
+        # MainWindowHandle can name Tao's hidden event window while minimized; restore first.
+        if ($window) { $window.SetWindowVisualState([Windows.Automation.WindowVisualState]::Normal); Start-Sleep -Seconds 1 }
         $app.Refresh()
         if (!$app.CloseMainWindow() -or !$app.WaitForExit(5000)) { throw 'Benchmark window did not close gracefully.' }
     }

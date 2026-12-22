@@ -11,7 +11,8 @@ const expanded = new Set();
 const modes = document.querySelectorAll('.modes button');
 let mode = 'Manual';
 let groups = [];
-let available, baseline, current;
+let available, baseline, current, sampling;
+let measured = false;
 let busy = false;
 let stale = true;
 let pending = [];
@@ -375,8 +376,11 @@ function valid(data) {
     new Set(data.groups.map(g => g.id)).size === data.groups.length;
 }
 
-async function sample(compare = false) {
-  if (paused || busy || $('plan').open) return;
+function sample(compare = false) {
+  if (paused || busy || $('plan').open) return sampling;
+  return sampling = read(compare);
+}
+async function read(compare) {
   busy = true;
   $('pause').disabled = true;
   summarize();
@@ -593,31 +597,17 @@ const updateProfiles = mountProfiles($('profiles'), {
   },
   status(message) { $('delta').textContent = message; }
 });
-let scannedBrowsers = new Set();
 mountDeep($('deep'), {
-  groups:()=>groups, protected:protectedGroup,
-  async scan() {
-    scannedBrowsers.clear();
-    const snapshot = groups.filter(g=>canRequest(g) && !protectedGroup(g));
-    const inventory = await invoke('inspect_background');
-    if (inventory.services_available) {
-      const safe = new Set(inventory.items.filter(i=>i.own && i.visible && !i.services.length).map(i=>i.pid));
-      scannedBrowsers = new Set(snapshot.filter(g=>safe.has(g.pid)).map(g=>g.id));
-    }
-    return inventory;
+  scan:()=>invoke('inspect_background'),
+  close:id=>invoke('close_app',{id}),
+  // A reading already in flight can predate the last close, so wait for one that starts now.
+  refresh:async()=>{
+    await sampling;
+    const last = current;
+    await sample();
+    measured = current !== last;
   },
-  review(ids) {
-    const selected = new Set(ids);
-    if (!selected.size || busy || stale || paused || observations || $('plan').open) return false;
-    const eligible = groups.filter(g=>selected.has(g.id) && scannedBrowsers.has(g.id) && canRequest(g) && !protectedGroup(g));
-    if (eligible.length !== selected.size) return false;
-    modes[0].click();
-    choices.clear();
-    for (const g of eligible) choices.set(g.id,true);
-    inspect('');
-    $('review').click();
-    return true;
-  }
+  available:()=>measured && !paused && !stale ? available : null
 });
 const commands = [
   ...views.map(button=>[button.textContent,()=>button.click()]),

@@ -6,17 +6,31 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-22
+
 ### Added
 
-- Deep review with on-demand Windows inventory, workspace-specific browser exclusions, manual recovery reminders and rescan comparisons.
-
+- **Deep review**: an on-demand scan of running apps with three scopes (Standard, Deep Clean, Extreme Review). After confirmation, Workset asks the selected apps to close: apps with a window through `WM_CLOSE`, background and tray apps through Windows Restart Manager without the force option (`close_app`). Nothing is force-closed. Background apps may close without offering to save.
+- Read-only rows with a reason for Workset itself, Windows components, services, other accounts, processes that belong to another app, console programs and a built-in list of protected tools. The list is not exhaustive.
+- Keep lists for Gaming, Streaming and Development, and a reopen checklist. Only executable names are stored, under `workset.deep.v2`. Names saved under `workset.deep.v1` are moved over and the old key is removed.
+- A result for each app (closed, still running, restarted, not closed, not asked or not checked), **Stop after this one**, and available memory before and after. Scans older than 2 minutes are refused.
 - Native 1, 5 and 15 minute recordings while minimized, sensor coverage, intermittent thresholds and comparison of consecutive runs.
 - Project totals, repeated helper owners and recent activity hints under Optimize.
 - MSI upgrade table checks and a disposable Windows CI lifecycle test.
 
+### Changed
+
+- New logo and app icon.
+
 ### Fixed
 
+- Close requests from the workload plan now also require the same user and session, and skip a window that is waiting for a dialog.
 - Timeline inspection now shows sensor readings from the selected timestamp, not the latest snapshot.
+- `benchmark.ps1 -Minimized` restores its window before closing it, so the run ends normally.
+
+### Security
+
+- The release job refuses a version tag that moved after its files were built.
 
 ## [0.3.0] - 2026-12-21
 
