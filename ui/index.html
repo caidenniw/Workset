@@ -6,14 +6,13 @@
   <title>Workset</title>
   <link rel="stylesheet" href="style.css">
   <link rel="stylesheet" href="profiles.css">
+  <link rel="stylesheet" href="deep.css">
   <script type="module" src="app.js"></script>
 </head>
 <body>
   <header>
     <div class="brand">
-      <svg width="38" height="36" viewBox="0 0 38 36" aria-hidden="true" fill="currentColor">
-        <path d="M0 5h7l5 16 4-12h6l-7 22H9z"/><path d="M17 21l3-10 5 12L31 5h7l-9 26h-7z" opacity=".75"/>
-      </svg>Workset
+      <svg width="38" height="31" viewBox="16 32 224 184" aria-hidden="true" fill="currentColor"><path d="M16 32H64V148A20 20 0 0 0 104 148V112H152V148A20 20 0 0 0 192 148V32H240V148A68 68 0 0 1 128 199.846A68 68 0 0 1 16 148ZM104 32H152V80H104Z"/></svg>Workset
     </div>
     <div class="metric"><span>CPU</span><strong id="cpu">—</strong><meter aria-label="CPU usage" id="load" min="0" max="100" hidden></meter></div>
     <div class="metric"><span>RAM<span class="long"> used</span></span><strong id="ram">—</strong><meter aria-label="RAM usage" id="usage" min="0" max="100" hidden></meter></div>
@@ -29,6 +28,7 @@
       <button data-view="workloads" aria-current="page">Workloads</button>
       <button data-view="performance">Performance</button>
       <button data-view="optimize">Optimize</button>
+      <button data-view="deep">Deep review</button>
       <button data-view="profiles">Profiles</button>
       <button id="commands" aria-keyshortcuts="Control+k">Commands <kbd>Ctrl K</kbd></button>
     </nav>
@@ -53,10 +53,14 @@
       <p id="obsResult" role="status"></p></section>
     </section>
     <section id="optimize" class="workspace" hidden>
-      <div class="line"><h1>Optimization review</h1><button id="runScan">Diagnose · 60s</button></div>
+      <div class="line"><h1>Optimization review</h1><select id="duration" aria-label="Recording duration"><option value="60">1 minute</option><option value="300">5 minutes</option><option value="900">15 minutes</option></select><button id="runScan">Record</button></div>
+      <p>Recording continues when minimized. Keep Workset open. Pause cancels the recording.</p>
+      <section class="obsPanel"><h2>Gaming &amp; streaming readiness</h2><p id="readiness">Run a recording to check for resource pressure.</p><p id="comparison"></p></section>
+      <details><summary>Session activity, projects and MCP owners</summary><div id="activity"></div></details>
       <p class="explain">Inspect the evidence, then decide what stays. Suggestions never stop processes or change power settings.</p>
       <div id="suggestions"></div>
     </section>
+    <section id="deep" class="workspace" hidden></section>
     <section id="profiles" hidden></section>
     <div id="workloads">
     <section aria-label="Session preparation">

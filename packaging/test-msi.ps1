@@ -2,7 +2,7 @@
 param(
     [Parameter(Mandatory)][string]$Exe,
     [Parameter(Mandatory)][string]$Package,
-    [string]$Version = '0.3.0'
+    [string]$Version = '0.4.0'
 )
 $ErrorActionPreference = 'Stop'
 if (!(Test-Path -LiteralPath $Package -PathType Leaf)) { throw 'Expected an MSI package' }
@@ -34,6 +34,26 @@ try {
         throw 'Expected compressed x64 package without elevation requirement'
     }
     Expect "SELECT ``Value`` FROM ``Property`` WHERE ``Property``='ProductVersion'" $Version
+    $upgrade = '{905DD90A-FDF5-4BFC-B1DB-4EDF8E28E0E3}'
+    Expect "SELECT ``Value`` FROM ``Property`` WHERE ``Property``='UpgradeCode'" $upgrade
+    Expect "SELECT ``Value`` FROM ``Property`` WHERE ``Property``='SecureCustomProperties'" 'OLDER;SAMEORNEWER'
+    Expect "SELECT ``ComponentId`` FROM ``Component`` WHERE ``Component``='App'" '{593A1A79-466A-4653-86A3-425748E1A680}'
+    # Exclusive upper bound removes all older features; inclusive lower bound detects only.
+    $view = $db.OpenView('SELECT `UpgradeCode`,`VersionMin`,`VersionMax`,`Language`,`Attributes`,`Remove`,`ActionProperty` FROM `Upgrade`')
+    try {
+        [void]$view.Execute()
+        $rules = @(while ($row = $view.Fetch()) { (1..7 | ForEach-Object { $row.StringData($_) }) -join '|' })
+        if ($rules.Count -ne 2 -or $rules -cnotcontains "$upgrade||$Version||0||OLDER" -or
+            $rules -cnotcontains "$upgrade|$Version|||258||SAMEORNEWER") { throw "Unexpected Upgrade rules: $rules" }
+    } finally { [void][Runtime.InteropServices.Marshal]::FinalReleaseComObject($view) }
+    Expect "SELECT ``Description`` FROM ``LaunchCondition`` WHERE ``Condition``='Installed OR NOT SAMEORNEWER'" 'This version of Workset or a newer one is already installed.'
+    $previous = 0
+    foreach ($action in 'FindRelatedProducts','LaunchConditions','InstallValidate','InstallInitialize','RemoveExistingProducts','ProcessComponents') {
+        $condition = if ($action -eq 'RemoveExistingProducts') { 'OLDER' } else { '' }
+        $row = Query "SELECT ``Sequence``,``Condition`` FROM ``InstallExecuteSequence`` WHERE ``Action``='$action'"
+        if (!$row -or $row.IntegerData(1) -le $previous -or $row.StringData(2) -cne $condition) { throw "Invalid sequence or condition for $action" }
+        $previous = $row.IntegerData(1)
+    }
     if (Query "SELECT ``Value`` FROM ``Property`` WHERE ``Property``='ALLUSERS' OR ``Property``='ARPNOREMOVE'") {
         throw 'Expected per-user installation with uninstall enabled'
     }

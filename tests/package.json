@@ -1,5 +1,5 @@
 {
   "private": true,
-  "scripts": { "test": "node smoke.mjs && node profiles.mjs" },
+  "scripts": { "test": "node insights.mjs && node smoke.mjs && node profiles.mjs && node deep.mjs" },
   "devDependencies": { "playwright-core": "1.57.0" }
 }

@@ -60,14 +60,13 @@ function plot() {
   set($('cursor'),{x1:chosen ? x(chosen):0, x2:chosen ? x(chosen):0, y1:0, y2:height, visibility:chosen?'visible':'hidden'});
   const hasPoint = Number.isFinite(chosen?.[key]);
   set($('point'),{cx:hasPoint?x(chosen):0,cy:hasPoint?y(chosen):0,visibility:hasPoint?'visible':'hidden'});
+  for (const sensor of Object.keys(metrics)) {
+    let result = value(chosen,sensor);
+    if (sensor === 'vram' && Number.isFinite(chosen?.vram)) result = `${(chosen.used/2**30).toFixed(1)} / ${(chosen.total/2**30).toFixed(1)} GiB`;
+    $(`sensor-${sensor}`).textContent = result;
+  }
 }
 export function draw() {
-  const last = samples.at(-1);
-  for (const key of Object.keys(metrics)) {
-    let result = value(last,key);
-    if (key === 'vram' && Number.isFinite(last?.vram)) result = `${(last.used/2**30).toFixed(1)} / ${(last.total/2**30).toFixed(1)} GiB`;
-    $(`sensor-${key}`).textContent = result;
-  }
   const key = $('metric').value;
   if (!$('historyTable').hidden) {
     $('quantity').textContent = metrics[key][0];
