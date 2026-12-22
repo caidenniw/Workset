@@ -1,6 +1,6 @@
 # Run with Windows PowerShell: .\benchmark.ps1
 # Cold WebView2 profile; window detection measures neither first paint nor usability.
-param([string]$ExePath = "$PSScriptRoot/target/release/workset.exe")
+param([string]$ExePath = "$PSScriptRoot/target/release/workset.exe", [ValidateRange(15,7200)][int]$Duration = 15, [switch]$Minimized)
 $ErrorActionPreference = 'Stop'
 $exe = (Get-Item -LiteralPath $ExePath).FullName
 $profileDir = Join-Path ([IO.Path]::GetTempPath()) ('workset-bench-' + [guid]::NewGuid())
@@ -37,6 +37,23 @@ try {
     }
     $windowMs = $clock.ElapsedMilliseconds
     Start-Sleep -Seconds 2
+    if ($Minimized) {
+        Add-Type -AssemblyName UIAutomationClient,UIAutomationTypes
+        $deadline = (Get-Date).AddSeconds(20)
+        $window = $null
+        do {
+            $app.Refresh()
+            if ($app.HasExited) { throw 'Benchmark exited before minimizing.' }
+            if ($app.MainWindowHandle -ne [IntPtr]::Zero -and $app.MainWindowTitle -eq 'Workset') {
+                $element = [Windows.Automation.AutomationElement]::FromHandle($app.MainWindowHandle)
+                if ($element.TryGetCurrentPattern([Windows.Automation.WindowPattern]::Pattern, [ref]$window)) { break }
+            }
+            Start-Sleep -Milliseconds 250
+        } until ((Get-Date) -gt $deadline)
+        if (!$window) { throw 'Workset window does not support minimizing.' }
+        $window.SetWindowVisualState([Windows.Automation.WindowVisualState]::Minimized)
+        Start-Sleep -Seconds 2
+    }
     $cores = [Environment]::ProcessorCount
     $last = @{}
     $cpuTicks = $ws = $private = $samples = 0L
@@ -55,9 +72,14 @@ try {
             $ws += [long]$p.WorkingSetSize
             $private += [long]$p.PrivatePageCount
         }
+        if ($Minimized -and $window.Current.WindowVisualState -ne [Windows.Automation.WindowVisualState]::Minimized) { throw 'Test window was restored during measurement.' }
+        $currentPrivate = ($tree | Measure-Object -Property PrivatePageCount -Sum).Sum
+        if (!$samples) { $firstPrivate = $currentPrivate }
         $samples++
-    } until ($seconds -ge 15)
+    } until ($seconds -ge $Duration)
     [pscustomobject]@{
+        Minimized = $Minimized.IsPresent
+        PrivateChangeMiB = [math]::Round(($currentPrivate - $firstPrivate) / 1MB, 2)
         WindowMs = $windowMs
         Seconds = [math]::Round($seconds, 3)
         Samples = $samples

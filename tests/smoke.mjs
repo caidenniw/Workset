@@ -32,10 +32,22 @@ try {
   page.on('pageerror', error => errors.push(error.message));
   await page.route('**/*', route => {
     const url = new URL(route.request().url());
-    if (url.origin !== 'https://app.test' || !['/index.html', '/app.js', '/diagnosis.mjs', '/style.css', '/performance.mjs', '/profiles.mjs', '/profiles.css'].includes(url.pathname)) return route.abort();
+    if (url.origin !== 'https://app.test' || !['/index.html', '/app.js', '/diagnosis.mjs', '/style.css', '/performance.mjs', '/profiles.mjs', '/profiles.css', '/insights.mjs', '/deep.mjs', '/deep.css'].includes(url.pathname)) return route.abort();
     return route.fulfill({ path: path('../ui' + url.pathname), headers: { 'Content-Security-Policy': app.security.csp } });
   });
+  let duration = 0, polls = 0;
   await page.exposeFunction('invoke', (command, args) => {
+    if (command === 'start_recording') { duration = args.seconds; polls = 0; return; }
+    if (command === 'stop_recording') { duration = 0; return; }
+    if (command === 'recording_status') {
+      const elapsed = Math.min(++polls, duration);
+      return {active:elapsed < duration,seconds:duration,elapsed:elapsed*1000,
+        samples:Array.from({length:elapsed+1},(_,i)=>({t:i*1000,cpu:30,free:35,commit:94,gpu:i<40?100:null}))};
+    }
+    if (command === 'inspect_background') return {services_available:true, items:[
+      {pid:4000,name:'brave.exe',own:true,visible:true,memory:GiB,services:[]},
+      {pid:8001,name:'example.exe',own:false,visible:false,memory:1024,services:['Example service']}
+    ]};
     if (command === 'snapshot') {
       if (failed) throw Error('Snapshot unavailable');
       return snapshot;
@@ -62,6 +74,10 @@ try {
   assert.ok(await review.isDisabled());
   assert.equal(await $('#available').innerText(), '4.00 GiB');
   assert.ok(await $('[data-id=other] .choice').isHidden());
+  await button('Deep review').click();
+  assert.ok(await $('#deep').isVisible());
+  assert.equal(calls.length,0,'opening the view must not send any request');
+  await button('Workloads').click();
   await button('Gaming').click();
   await button('Keep Code, PID 4001').click();
   await button('Review OBS, PID 4004').click();
@@ -231,7 +247,11 @@ try {
   await $('#kind').selectOption('ports');
   assert.deepEqual(await rows(), ['agent']);
   await $('#kind').selectOption('');
-  await $('#diagnose').click();
+  await button('Optimize').click();
+  await $('#duration').selectOption('300');
+  await $('#runScan').click();
+  await page.waitForFunction(() => !document.querySelector('#pause').disabled);
+  assert.equal(duration,300);
   await page.clock.fastForward(5000);
   await $('#pause').click();
   assert.match(await $('#report').innerText(), /interrupted/i);
@@ -242,6 +262,8 @@ try {
     await page.waitForFunction(() => !document.querySelector('#pause').disabled);
   }
   await $('#report').filter({hasText:'Commit at or above 90%'}).waitFor();
+  assert.match(await $('#evidence').innerText(), /GPU 40\/61/);
+  assert.equal(duration,60);
   await layout(width,height);
   await layout(minWidth,minHeight);
   await $('#dismiss').click();
@@ -254,6 +276,39 @@ try {
   await $('#showTable').click();
   assert.match(await $('#historyRows').innerText(), /98.0%/);
   await $('#showTable').click();
+  // Timeline and sensor panel must inspect the same sample, including VRAM units.
+  await $('#pause').click();
+  await $('#clearHistory').click();
+  const addReading = data => page.evaluate(async data => {
+    const { record } = await import('./performance.mjs');
+    return new Date(record(data).at).toLocaleTimeString();
+  }, data);
+  const first = await addReading({ ...snapshot, gpu: { load: 20, used: GiB, total: 8*GiB } });
+  await page.clock.fastForward(2000);
+  const latest = await addReading(snapshot);
+  const checkReading = async (time, gpu, vram) => {
+    assert.equal(await $('#reading').innerText(), `${time} · ${gpu}`);
+    assert.equal(await $('#sensor-gpu').innerText(), gpu);
+    assert.equal(await $('#sensor-vram').innerText(), vram);
+  };
+  await $('#plot').press('ArrowLeft');
+  await checkReading(first, '20.0%', '1.0 / 8.0 GiB');
+  await page.keyboard.press('ArrowRight');
+  await checkReading(latest, '98.0%', '7.0 / 8.0 GiB');
+  await page.keyboard.press('ArrowLeft');
+  await page.keyboard.press('Tab');
+  await checkReading(latest, '98.0%', '7.0 / 8.0 GiB');
+  await page.evaluate(() => {
+    const { left } = document.querySelector('#chart').getBoundingClientRect();
+    document.querySelector('#plot').dispatchEvent(new PointerEvent('pointermove', { clientX: left }));
+  });
+  await checkReading(first, '20.0%', '1.0 / 8.0 GiB');
+  await page.clock.fastForward(2000);
+  const incoming = await addReading(snapshot);
+  await checkReading(first, '20.0%', '1.0 / 8.0 GiB');
+  await page.evaluate(() => document.querySelector('#plot').dispatchEvent(new PointerEvent('pointerleave')));
+  await checkReading(incoming, '98.0%', '7.0 / 8.0 GiB');
+  await $('#pause').click();
   await $('#readObs').click();
   await $('#obsResult').filter({hasText:'NVENC'}).waitFor();
   await layout(minWidth,minHeight);
@@ -267,8 +322,25 @@ try {
   await $('#commandQuery').press('Enter');
   assert.equal(await $('#workloads').getAttribute('hidden'),null, JSON.stringify([errors, await $('#commandList').innerText(), await $('#palette').isVisible()]));
   assert.ok(await $('#rows').isVisible(), JSON.stringify(await page.evaluate(()=>[...document.querySelectorAll('main,#workloads,.grid,#rows,#profiles,#report')].map(e=>[e.id,e.clientHeight,e.getBoundingClientRect().height,getComputedStyle(e).display]))));
+  const sent = calls.length;
+  snapshot.groups = [{...groups[0],name:'brave.exe',id:'4000:12345',closable:true}];
+  await $('#refresh').click();
+  await $('[data-id="4000:12345"]').waitFor();
+  await button('Deep review').click();
+  assert.ok(await review.isHidden(),'hide unrelated workload plan while selecting background apps');
+  await $('#deep-scope').selectOption({label:'Extreme Review'});
+  await $('#deep-scan').click();
+  await $('#deep').filter({hasText:'Example service'}).waitFor();
+  await page.getByLabel('Select brave.exe').check();
+  await page.screenshot({path:path('screenshots/deep-review.png')});
+  assert.ok(await $('#deep').evaluate(el=>el.scrollWidth<=el.clientWidth+1));
+  await $('#deep-review').click();
+  await $('#plan[open]').waitFor();
+  assert.match(await $('#targets').innerText(), /PID 4000/);
+  await page.keyboard.press('Escape');
+  assert.equal(calls.length,sent,'staging and cancelling never submit requests');
   assert.deepEqual(errors, []);
-  console.log('PASS: hybrid review, stale PID, search, sorting, themes, pause, viewport sizes, project, MCP, TCP copy, protection, stable rows, diagnosis, comparison, performance timeline, OBS summary, optimize, profiles and command palette');
+  console.log('PASS: deep review, hybrid review, stale PID, search, sorting, themes, pause, viewport sizes, project, MCP, TCP copy, protection, stable rows, diagnosis, comparison, performance timeline, OBS summary, optimize, profiles and command palette');
 } finally {
   await browser.close();
 }

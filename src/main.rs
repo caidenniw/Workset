@@ -3,8 +3,10 @@
 mod counters;
 mod engine;
 mod gpu;
+mod inventory;
 mod obs;
 mod ports;
+mod recorder;
 mod thermal;
 mod window;
 
@@ -34,6 +36,13 @@ fn commit_percent() -> Option<f64> {
 #[test]
 fn reads_commit_from_windows() {
     assert!(commit_percent().is_some_and(|v| v.is_finite() && v > 0.0));
+}
+
+#[tauri::command]
+async fn inspect_background() -> Result<inventory::Inventory, &'static str> {
+    tauri::async_runtime::spawn_blocking(inventory::sample)
+        .await
+        .map_err(|_| "Cannot inspect background processes.")?
 }
 
 #[tauri::command]
@@ -82,14 +91,34 @@ async fn request_close(id: String, engine: State<'_, Mutex<Engine>>) -> Result<S
     window::request(pid, &name, started)
 }
 
+#[tauri::command]
+fn start_recording(seconds: u32, recorder: State<'_, recorder::Recorder>) -> Result<(), String> {
+    recorder.start(seconds)
+}
+
+#[tauri::command]
+fn recording_status(recorder: State<'_, recorder::Recorder>) -> recorder::Status {
+    recorder.progress()
+}
+
+#[tauri::command]
+fn stop_recording(recorder: State<'_, recorder::Recorder>) {
+    recorder.stop();
+}
+
 fn main() {
     tauri::Builder::default()
+        .manage(recorder::Recorder::default())
         .manage(Mutex::new(Engine::default()))
         .manage(Mutex::new(counters::Counters::default()))
         .invoke_handler(tauri::generate_handler![
             snapshot,
             request_close,
-            inspect_obs
+            inspect_obs,
+            inspect_background,
+            start_recording,
+            recording_status,
+            stop_recording
         ])
         .run(tauri::generate_context!())
         .expect("Workset could not start. Check WebView2 installation.");

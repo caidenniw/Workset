@@ -18,14 +18,16 @@ cargo test --release --locked
 cargo build --release --locked
 ```
 
-The UI tests use an isolated browser with simulated IPC. Set `$env:BROWSER_CHANNEL = 'chrome'` to use installed Chrome instead. For UI changes also describe keyboard, focus and scaling checks. In the pull request, explain the user-visible change, list checks run and flag what remains unverified. Do not commit binaries, `target/`, `node_modules/` or local captures. Windows PR checks build locally on the runner without publishing artifacts.
+The UI tests use an isolated browser with simulated IPC. Set `$env:BROWSER_CHANNEL = 'chrome'` to use installed Chrome instead. For UI changes also describe keyboard, focus and scaling checks. In the pull request, explain the user-visible change, list checks run and flag what remains unverified. Do not commit binaries, `target/`, `node_modules/` or local captures. Windows checks stage build artifacts after the disposable runner passes installer checks. Only a matching version tag can create a draft prerelease.
+
+For a read-only live inventory check use `./smoke.ps1 -Inventory`. Add `-Diagnose` for a minimized recording. `./benchmark.ps1 -Minimized -Duration 7200` measures a dedicated minimized instance for two hours; keep the window minimized throughout. Compare repeated runs before interpreting the change in private bytes.
 
 ## Check packaging
 
 Use Windows PowerShell 5.1 and an unused output filename. The build needs only the release executable and Windows' built-in installer and cabinet tools. No Tauri CLI, signing credentials or installation needed.
 
 ```powershell
-powershell.exe -NoProfile -File packaging/build-msi.ps1 -Exe target/release/workset.exe -Output target/Workset-0.3.0-x64.msi -Version 0.3.0
+powershell.exe -NoProfile -File packaging/build-msi.ps1 -Exe target/release/workset.exe -Output target/Workset-0.4.0-x64.msi -Version 0.4.0
 ```
 
 The script checks x64 and file version, embeds the executable, then reopens the MSI read-only, checks setup and removal tables, and compares the extracted executable's SHA-256 with the input. It never runs the executable or installs the MSI. Keep the script defaults, Cargo and Tauri versions in sync for releases. Preserve the upgrade and component IDs.

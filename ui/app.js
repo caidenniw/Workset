@@ -1,4 +1,7 @@
 import { assess } from './diagnosis.mjs';
+import { insights } from './insights.mjs';
+import { mountDeep } from './deep.mjs';
+let activity, previousRun;
 import { record, draw } from './performance.mjs';
 import { mountProfiles } from './profiles.mjs';
 const $ = id => document.getElementById(id);
@@ -51,7 +54,8 @@ $('pause').onclick = () => {
   $('pause').querySelector('path').setAttribute('d', paused ? 'M7 4v16l12-8Z' : 'M8 5v14M16 5v14');
   $('refresh').disabled = paused;
   if (paused) {
-    if (observations) stopScan('Diagnosis interrupted by pause. Run again.');
+    activity = null;
+    if (observations) recording(0);
     clearTimeout(timer);
     $('stamp').textContent = 'Paused · Resume to review';
     summarize();
@@ -83,7 +87,7 @@ const locked = new Set();
 const known = g => !g.id.endsWith(':0') && ['Browser','Development','Agent','Streaming'].includes(g.kind);
 const protectedGroup = g => locked.has(g.id) || !known(g);
 let portsAvailable = false;
-let observations = null, scanStarted;
+let observations = null;
 let timer;
 function schedule() {
   clearTimeout(timer);
@@ -98,48 +102,68 @@ function stopScan(message) {
   $('dismiss').hidden = false;
   schedule();
 }
-function observe(data) {
-  if (!observations) return;
-  const t = performance.now();
-  if (data.cpu == null) {
-    if (t - scanStarted > 3000) stopScan('Diagnosis interrupted. CPU samples unavailable.');
+const names = {cpu:'CPU',free:'Available RAM',commit:'Commit',gpu:'GPU',vram:'VRAM',latency:'Disk latency',pages:'Pages input'};
+function reportRun({samples,seconds}) {
+  const count = samples.length;
+  const result = assess(samples,seconds*1000);
+  if (!result.complete) {
+    stopScan('Diagnosis interrupted. Not enough continuous samples.');
+    $('readiness').textContent = 'Insufficient data. Repeat the recording.';
     return;
   }
-  if (observations.length && t - observations.at(-1).t > 3000) {
-    stopScan('Diagnosis interrupted by a sampling gap. Run again.');
-    return;
-  }
-  observations.push({...data,t});
-  const elapsed = t - observations[0].t;
-  $('verdict').textContent = `Measuring CPU, memory and commit · ${Math.floor(elapsed/1000)} / 60s`;
-  if (elapsed < 60000 && observations.length < 65) return;
-  const count = observations.length;
-  const result = assess(observations);
-  if (!result.complete) return stopScan('Diagnosis interrupted. Not enough continuous samples.');
-  stopScan(result.findings.length ? 'Sustained pressure detected' : 'No sustained pressure in measured counters');
-  $('evidence').textContent = `${count} samples · Average CPU ${percent(result.cpu)} · Lowest free RAM ${percent(result.minimum)} · Peak commit ${percent(result.commit)}`;
-  for (const f of result.findings) {
+  const missing = result.coverage.filter(c=>c.insufficient).map(c=>`${names[c.key]} ${c.valid}/${count}`);
+  const issues = result.findings.map(f=>names[f.key]);
+  const verdict = issues.length ? `Sustained pressure detected: ${issues.join(', ')}` :
+    missing.length ? 'Incomplete sensor coverage' : 'No sustained pressure in measured counters';
+  stopScan(verdict);
+  const summary = `${count} samples · Average CPU ${percent(result.cpu)} · Lowest free RAM ${percent(result.minimum)} · Peak commit ${percent(result.commit)}`;
+  const lines = result.findings.map(f=>`${f.threshold} in ${f.count}/${count} samples. ${f.advice}`);
+  if (missing.length) lines.push(`Insufficient data: ${missing.join(', ')}.`);
+  if (result.spikes.length) lines.push('Intermittent: '+result.spikes.map(f=>`${f.threshold} (${f.count}/${count})`).join('; '));
+  $('evidence').textContent = summary;
+  for (const line of lines) {
     const detail = document.createElement('p');
-    detail.textContent = `${f.threshold} in ${f.count}/${count} samples. ${f.advice}`;
+    detail.textContent = line;
     $('evidence').append(detail);
   }
+  $('readiness').textContent = `Last ${seconds}s recording · ${new Date().toLocaleTimeString()} · ${verdict}. ${summary}. ${lines.join(' ')}`;
+  $('comparison').textContent = previousRun?.seconds === seconds ?
+    `Previous ${seconds}s run: average CPU ${percent(previousRun.cpu)}, lowest free RAM ${percent(previousRun.minimum)}, peak commit ${percent(previousRun.commit)}. Compare under similar load; differences are not attributed savings.` : 'Repeat the same duration to compare two recordings.';
+  previousRun = {...result,seconds};
 }
-$('diagnose').onclick = () => {
-  if (observations) { stopScan('Diagnosis stopped. No conclusion.'); summarize(); return; }
-  observations = [];
-  scanStarted = performance.now();
-  $('diagnose').textContent = 'Stop diagnosis';
-  $('verdict').textContent = 'Waiting for a valid CPU sample…';
-  $('evidence').textContent = 'Keep Workset visible while reproducing the slowdown.';
-  $('dismiss').hidden = true;
-  $('report').hidden = false;
+async function recording(seconds) {
+  if (busy || (seconds && (paused || stale || observations))) return;
+  busy = true;
+  $('pause').disabled = true;
   clearTimeout(timer);
-  sample();
-};
+  summarize();
+  try {
+    if (!seconds) {
+      await invoke('stop_recording');
+      stopScan(paused ? 'Diagnosis interrupted by pause. Run again.' : 'Diagnosis stopped. No conclusion.');
+      return;
+    }
+    await invoke('start_recording',{seconds});
+    observations = seconds;
+    $('diagnose').textContent = 'Stop diagnosis';
+    $('verdict').textContent = `Recording · 0 / ${seconds}s`;
+    $('evidence').textContent = 'Workset can be minimized. Keep it open until recording finishes.';
+    $('dismiss').hidden = true;
+    $('report').hidden = false;
+  } catch {
+    $('error').textContent = seconds ? 'Could not start the recorder. Check for an active recording.' : 'Unable to stop. Resume and retry.';
+  } finally {
+    busy = false;
+    $('pause').disabled = false;
+    summarize();
+    schedule();
+  }
+}
+$('diagnose').onclick = () => recording(observations ? 0 : 60);
 $('dismiss').onclick = () => { $('report').hidden = true; $('diagnose').focus(); };
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) {
-    if (observations) stopScan('Diagnosis interrupted while hidden. Run again.');
+    activity = null;
     clearTimeout(timer);
   } else if (!paused && !busy && !$('plan').open) sample();
   else schedule();
@@ -158,7 +182,8 @@ function summarize() {
   $('summary').textContent = selected.length ? `${selected.length} for review · ${count} close request${count === 1 ? '' : 's'} · ${selected.length - count} manual` : 'No sessions marked';
   $('review').disabled = paused || stale || busy || !!observations || !selected.length;
   $('runScan').disabled = $('diagnose').disabled = paused || stale || busy;
-  text($('runScan'), observations ? 'View diagnosis' : 'Diagnose · 60s');
+  $('duration').disabled = !!observations || busy;
+  text($('runScan'), observations ? 'View diagnosis' : 'Record');
   $('refresh').disabled = paused || busy || !!observations;
   $('reset').disabled = !choices.size;
 }
@@ -365,8 +390,13 @@ async function sample(compare = false) {
     }
     prepare(data);
     groups = data.groups;
-    const reading = record(data);
-    observe(reading);
+    record(data);
+    activity = insights(groups,performance.now(),activity);
+    if (observations) {
+      const state = await invoke('recording_status');
+      if (state.active) $('verdict').textContent = `Recording · ${Math.floor(state.elapsed/1000)} / ${state.seconds}s`;
+      else reportRun(state);
+    }
     if (!$('profiles').hidden) updateProfiles();
     if (!$('optimize').hidden) suggest();
     $('commit').textContent = `Commit ${percent(data.commit)}`;
@@ -389,7 +419,7 @@ async function sample(compare = false) {
     stale = false;
     render(!compare);
   } catch {
-    if (observations) stopScan('Diagnosis interrupted by an unavailable sample.');
+    activity = null;
     stale = true;
     $('stamp').textContent = 'Unavailable';
     $('error').textContent = invoke ? 'Snapshot failed. Data may be stale. Refresh to retry.' : 'Open Workset in its desktop app to read running sessions.';
@@ -486,12 +516,13 @@ function navigate(view) {
     if (active) button.setAttribute('aria-current','page');
     else button.removeAttribute('aria-current');
   }
+  document.querySelector('footer').hidden = view === 'deep';
   if (view === 'performance') draw();
   if (view === 'optimize') suggest();
   if (view === 'profiles') updateProfiles();
 }
 for (const button of views) button.onclick = () => navigate(button.dataset.view);
-$('runScan').onclick = () => { navigate('workloads'); if (!observations) $('diagnose').click(); };
+$('runScan').onclick = () => { navigate('workloads'); if (!observations) recording(Number($('duration').value)); };
 function inspect(kind, key) {
   navigate('workloads');
   $('search').value = '';
@@ -506,6 +537,18 @@ function inspect(kind, key) {
 }
 function suggest() {
   const target = $('suggestions');
+  const details = $('activity');
+  const lines = [];
+  if (activity && !paused) {
+    for (const {project,groups,memory} of activity.projects) lines.push(`${project} · ${groups.length} groups · ${size(memory)} working sets`);
+    for (const {label,owners} of activity.repeated) lines.push(`${label} · ${owners.map(g=>`${g.name} (${g.pid})`).join(', ')}`);
+    for (const g of groups.filter(g=>['Agent','Development'].includes(g.kind))) {
+      const status = activity.activity.get(g.id)?.status;
+      lines.push(`${g.name} · PID ${g.pid} · ${status==='low'?'Low observed activity':status==='active'?'Activity observed':'Insufficient history'}`);
+    }
+  }
+  lines.unshift('Low activity: CPU below 1% and working set range below 8 MiB for 60s. Waiting jobs may still be important. Project names can overlap.');
+  details.replaceChildren(...lines.map(line=>{ const p=document.createElement('p'); p.textContent=line; return p; }));
   const cards = [
     ['Repeated MCP helpers','repeated','Multiple instances may be intentional. Compare the agent sessions before stopping either.'],
     ['Missing parent processes','detached','A launcher may have exited normally. Check detached servers in their original terminals.'],
@@ -549,6 +592,32 @@ const updateProfiles = mountProfiles($('profiles'), {
     return true;
   },
   status(message) { $('delta').textContent = message; }
+});
+let scannedBrowsers = new Set();
+mountDeep($('deep'), {
+  groups:()=>groups, protected:protectedGroup,
+  async scan() {
+    scannedBrowsers.clear();
+    const snapshot = groups.filter(g=>canRequest(g) && !protectedGroup(g));
+    const inventory = await invoke('inspect_background');
+    if (inventory.services_available) {
+      const safe = new Set(inventory.items.filter(i=>i.own && i.visible && !i.services.length).map(i=>i.pid));
+      scannedBrowsers = new Set(snapshot.filter(g=>safe.has(g.pid)).map(g=>g.id));
+    }
+    return inventory;
+  },
+  review(ids) {
+    const selected = new Set(ids);
+    if (!selected.size || busy || stale || paused || observations || $('plan').open) return false;
+    const eligible = groups.filter(g=>selected.has(g.id) && scannedBrowsers.has(g.id) && canRequest(g) && !protectedGroup(g));
+    if (eligible.length !== selected.size) return false;
+    modes[0].click();
+    choices.clear();
+    for (const g of eligible) choices.set(g.id,true);
+    inspect('');
+    $('review').click();
+    return true;
+  }
 });
 const commands = [
   ...views.map(button=>[button.textContent,()=>button.click()]),

@@ -6,6 +6,18 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Added
+
+- Deep review with on-demand Windows inventory, workspace-specific browser exclusions, manual recovery reminders and rescan comparisons.
+
+- Native 1, 5 and 15 minute recordings while minimized, sensor coverage, intermittent thresholds and comparison of consecutive runs.
+- Project totals, repeated helper owners and recent activity hints under Optimize.
+- MSI upgrade table checks and a disposable Windows CI lifecycle test.
+
+### Fixed
+
+- Timeline inspection now shows sensor readings from the selected timestamp, not the latest snapshot.
+
 ## [0.3.0] - 2026-12-21
 
 ### Added

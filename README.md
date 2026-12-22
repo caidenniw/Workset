@@ -7,6 +7,7 @@ Review local development sessions before switching to a game or live stream. Win
 ## Documentation
 
 - [User guide](docs/user-guide.md): install, views, diagnosis, review, profiles, shortcuts and troubleshooting
+- [Troubleshooting](docs/troubleshooting.md) and [roadmap](docs/roadmap.md)
 - [Architecture](docs/architecture.md): process model, IPC commands, modules and tests
 - [Privacy and safety](docs/privacy-and-safety.md): what Workset reads, shows, stores and never does
 - [Changelog](CHANGELOG.md), [security policy](SECURITY.md), [contributing](CONTRIBUTING.md)
@@ -26,12 +27,13 @@ cargo build --release --locked
 
 ## Workspace views
 
-The top navigation switches between **Workloads**, **Performance**, **Optimize** and **Profiles**. Ctrl+K opens a command palette for views and actions.
+The top navigation switches between **Workloads**, **Performance**, **Optimize**, **Deep review** and **Profiles**. Ctrl+K opens a command palette for views and actions.
 
 - **Performance** keeps the last 120 readings in memory only: CPU, available RAM, commit, GPU, VRAM, video encoder, GPU temperature, CPU package temperature, disk latency, disk transfers and pages input. Gaps over 8 seconds break the line. Arrow keys or the pointer inspect a reading; **Show table** gives the same data as text. GPU metrics need an NVIDIA driver (NVML). Other GPUs show dashes.
 - **CPU package temperature** appears only while [LibreHardwareMonitor](https://github.com/LibreHardwareMonitor/LibreHardwareMonitor) is running with its WMI provider. Workset does not read ACPI thermal zones; on most laptops they report a fixed or stale value.
 - **Read OBS log** summarizes the newest local OBS Studio log from the last 24 hours: encoder type (NVENC, QSV, AMF or x264), rendering lag, encoding lag and network drops. It reads the last 256 KiB only, never sends log text to the window and ignores links or network drives. Conflicting values in one log show as a dash. This is a post-stream summary, not live stream health.
 - **Optimize** lists observations from the current snapshot: repeated MCP helpers, missing parents, TCP listeners, development and AI sessions. Each card links to the matching workloads; nothing runs automatically.
+- **Deep review** scans running processes on demand. Standard covers visible apps in your session. Deep Clean adds background processes; Extreme Review includes service hosts and unknown owners for inspection. Only verified Chrome and Brave groups can be staged for a separate confirmation. No service or tray control.
 - **Profiles** saves named sets of session kinds and executable labels to local storage, then applies one to the review plan. **Parking** saves a checkpoint of labels and counts (no PIDs, paths or projects) with resume hints such as `claude --resume` and `codex resume`. A restarted process never inherits a selection.
 
 ## Inspect workloads
@@ -44,7 +46,9 @@ Search for `:5173`, a process ID, MCP label or project basename. The workload fi
 
 ## Diagnose a slowdown
 
-Choose **Diagnose · 60s** and reproduce the issue with the window visible. Workset samples approximately every second instead of every five. At least 45 observations spanning 60 seconds are required. A pause, hidden window, failed sample or a gap over three seconds invalidates the run. Diagnosis keeps only a short in-memory series. Review is disabled during measurement.
+Choose **Diagnose · 60s** or **Optimize > Record** for 1, 5 or 15 minutes. Keep Workset open; minimizing is supported. The native worker samples about once per second without saving process details. Pause cancels recording. The Performance chart is a separate visible-window history. Repeat the same duration to compare the latest two completed runs in Optimize.
+
+A run requires at least 45 readings per minute over the selected duration, no gap over three seconds and at least 75% valid CPU and available RAM coverage. Insufficient coverage is reported separately per sensor. Intermittent threshold crossings are not sustained findings.
 
 A finding requires at least 75% of samples to cross a threshold: CPU ≥90%, system commit ≥90% of limit, available RAM <10%, GPU ≥95%, VRAM ≥90%, disk latency ≥30 ms or pages input ≥100/s. Commit measures promised virtual memory, not physical RAM or pagefile activity. These are screening rules, not proof of causality. Missing values are shown as a dash and never count as a finding. Short spikes, a single saturated thread and thermal throttling may go undetected.
 
@@ -58,7 +62,7 @@ A finding requires at least 75% of samples to cross a threshold: CPU ≥90%, sys
 ## Design and limits
 
 - `src/engine.rs` samples the system and groups known executables by ancestry. This is not a complete task list. Detached children, launchers and agents running inside Node or Python may not be recognized. A group is not necessarily one conversation. Session detection does not read OBS settings, stream keys or stream health.
-- `ui/` renders the review plan. No activity leaves the machine through Workset. The sampler reads process metadata (including command lines to check browser flags); IPC exposes names, IDs, metrics, TCP port numbers, recognized helper labels and conservative project folder hints, not full command lines, full paths or window titles. Folder names can be sensitive when sharing your screen. No session history is saved.
+- `ui/` renders the review plan. No activity leaves the machine through Workset. The sampler reads process metadata (including command lines to check browser flags); IPC exposes names, IDs, metrics, TCP port numbers, recognized helper labels and conservative project folder hints, not full command lines, full paths or window titles. Folder names can be sensitive when sharing your screen. Only the explicit checkpoint and workspace settings described in [Privacy and safety](docs/privacy-and-safety.md) persist alongside profiles and theme.
 - `src/window.rs` is the only window-control boundary. Rust checks a recent eligible snapshot, rescans ancestry and checks process identity, visible window count and ownership before requesting `WM_CLOSE`. Unclear targets require manual action. There is no force-quit fallback. Avoid running elevated.
 - `src/gpu.rs` loads `nvml.dll` only from System32 with a 200 ms timeout and retries initialization every 30 seconds after a driver restart. `src/counters.rs` reads PDH disk and paging counters. `src/thermal.rs` queries LibreHardwareMonitor's WMI namespace only while it runs, with a 500 ms timeout. `src/obs.rs` parses the OBS log locally. All are read-only.
 - This release focuses on review, not PC tuning. No power profile changes, registry edits, fan control, automatic termination or guaranteed performance gains.
@@ -75,8 +79,9 @@ One short local comparison, 20 logical CPUs, six WebView2 descendants, 14 sample
 | 0.2 development | 0.093% | 346.03 MiB | 201.76 MiB | 599 ms |
 | 0.2 release | 0.079% | 344.08 MiB | 200.53 MiB | 86 ms |
 | 0.3 release | 0.081% | 373.61 MiB | 226.43 MiB | — |
+| 0.4 local candidate | 0.034% | 370.09 MiB | 225.24 MiB | 634 ms |
 
-0.3 adds about 26 MiB private commit for NVML, PDH, WMI and the timeline.
+The observed difference between 0.2 and 0.3 was about 26 MiB of private commit.
 
 Short observations, not a performance guarantee. CPU sampling can miss short-lived processes; repeated shared pages inflate summed working sets. Private commit is not resident RAM. Repeat under controlled conditions before attributing differences to a change.
 

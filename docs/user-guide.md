@@ -21,9 +21,11 @@ On Windows x64 with WebView2, [build from source](../README.md#run-from-source) 
 
 ## Diagnose a slowdown
 
-Keep the window visible and select **Diagnose · 60s** while reproducing the slowdown. Sampling changes from about five seconds to one second. A valid run needs at least 45 samples over at least 60 seconds, with increasing timestamps, no gap over three seconds and valid CPU and available RAM values. Restart after an interruption.
+Use **Diagnose · 60s** for a quick check or choose 1, 5 or 15 minutes in **Optimize** and select **Record**. Minimize Workset and reproduce the slowdown. Keep the app open; Pause cancels recording. Restore the window to review results. The live Performance chart is separate and does not backfill hidden time.
 
-A finding requires at least 75% of all samples to meet its threshold. Missing values do not count as hits. Commit is assessed only if present throughout.
+A run needs 45 samples per minute spanning the selected interval, increasing timestamps, no gap over three seconds and at least 75% valid CPU and available RAM readings. A metric below 75% coverage is marked insufficient. Missing data never counts as a hit. Threshold crossings below 75% of all samples are reported as intermittent; at least 75% indicates sustained pressure.
+
+Repeat the same duration under similar load to compare CPU, available RAM and commit in **Optimize**. Open **Session activity, projects and MCP owners** to see grouped memory and ownership hints. A waiting terminal can look inactive even when the job is important.
 
 | Metric | Threshold | What to compare |
 | --- | --- | --- |
@@ -54,6 +56,14 @@ Choose **Read latest log** to check the newest timestamped OBS Studio log. Rende
 **Optimize** links observations to matching workloads. A repeated MCP helper may serve separate clients; a missing parent can mean an intentionally detached job. Inspect before acting.
 
 In **Profiles**, select workload types or application labels, name the profile and save it. **Apply to review** updates the plan without closing anything. Check matches each time. Use **Save checkpoint** before leaving a task. Parking records labels and counts, not terminal state or unsaved changes. Follow the recovery hints in the original tools. **Clear checkpoint** removes the saved reminder. See [local storage details](privacy-and-safety.md).
+
+## Deep review
+
+1. Choose **Gaming**, **Streaming** or **Development**. The keep list applies to browser choices in this view only; it does not change the regular Workloads plan. Protect a specific session in Workloads to exclude it across views.
+2. Select **Standard** for visible apps in your user session, **Deep Clean** to add background processes, or **Extreme Review** to include service hosts and unknown owners. Click **Scan apps**. No window does not imply a tray icon. Services and background-only entries are read-only. If service lookup fails, every entry is read-only.
+3. Search by executable or service. The total covers all scanned working sets, not just matches. Shared memory can appear more than once. Grouping by name does not establish that all processes are related.
+4. Selecting a browser selects its eligible groups. Save a checkpoint for a manual reminder if needed. **Review plan** replaces current workload choices with that selection. Check the exact PIDs before confirming. Cancel to send nothing. No automatic restarts, tab recovery or service changes occur.
+5. **Rescan** compares the first scan with the latest. Changes include unrelated processes. A workspace, filter or scope change clears the selection. Checkpoint reminders store browser labels only.
 
 ## Shortcuts and common issues
 

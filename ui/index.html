@@ -6,6 +6,7 @@
   <title>Workset</title>
   <link rel="stylesheet" href="style.css">
   <link rel="stylesheet" href="profiles.css">
+  <link rel="stylesheet" href="deep.css">
   <script type="module" src="app.js"></script>
 </head>
 <body>
@@ -29,6 +30,7 @@
       <button data-view="workloads" aria-current="page">Workloads</button>
       <button data-view="performance">Performance</button>
       <button data-view="optimize">Optimize</button>
+      <button data-view="deep">Deep review</button>
       <button data-view="profiles">Profiles</button>
       <button id="commands" aria-keyshortcuts="Control+k">Commands <kbd>Ctrl K</kbd></button>
     </nav>
@@ -53,10 +55,14 @@
       <p id="obsResult" role="status"></p></section>
     </section>
     <section id="optimize" class="workspace" hidden>
-      <div class="line"><h1>Optimization review</h1><button id="runScan">Diagnose · 60s</button></div>
+      <div class="line"><h1>Optimization review</h1><select id="duration" aria-label="Recording duration"><option value="60">1 minute</option><option value="300">5 minutes</option><option value="900">15 minutes</option></select><button id="runScan">Record</button></div>
+      <p>Recording continues when minimized. Keep Workset open. Pause cancels the recording.</p>
+      <section class="obsPanel"><h2>Gaming &amp; streaming readiness</h2><p id="readiness">Run a recording to check for resource pressure.</p><p id="comparison"></p></section>
+      <details><summary>Session activity, projects and MCP owners</summary><div id="activity"></div></details>
       <p class="explain">Inspect the evidence, then decide what stays. Suggestions never stop processes or change power settings.</p>
       <div id="suggestions"></div>
     </section>
+    <section id="deep" class="workspace" hidden></section>
     <section id="profiles" hidden></section>
     <div id="workloads">
     <section aria-label="Session preparation">
